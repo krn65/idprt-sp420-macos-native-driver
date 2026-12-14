@@ -12,11 +12,28 @@ for path in /Library /Library/Printers /Library/Printers/SP420Native; do
   mode=$(/usr/bin/stat -f %Lp "$path")
   [ "$((0$mode & 0022))" -eq 0 ] || exit 1
 done
-jobs=$(/usr/bin/lpstat -o iDPRT_SP420_Native 2>/dev/null || true)
-[ -z "$jobs" ] || { echo "Finish or cancel native SP420 jobs before uninstalling." >&2; exit 1; }
-if /usr/bin/lpstat -p iDPRT_SP420_Native >/dev/null 2>&1; then
-  /usr/sbin/lpadmin -x iDPRT_SP420_Native
-fi
+# Query all active jobs even if the native queue was already removed.
+jobs=$(/usr/bin/lpstat -o 2>/dev/null) || {
+  echo "Cannot check print jobs. Restore the printing service and retry." >&2
+  exit 1
+}
+printf '%s\n' "$jobs" | /usr/bin/awk '
+  tolower($1) ~ /^idprt_sp420_native-[0-9]+$/ { exit 1 }
+' || { echo "Finish or cancel native SP420 jobs before continuing." >&2; exit 1; }
+# CUPS reports IPP_NOT_FOUND when the printer list is empty.
+devices=$(/usr/bin/lpstat -v 2>&1) || {
+  [ "$devices" = "lpstat: No destinations added." ] || {
+    echo "Cannot verify installed printers. Check the printing service and retry." >&2
+    exit 1
+  }
+  devices=
+}
+uri=$(printf '%s\n' "$devices" | /usr/bin/awk 'tolower($3) == "idprt_sp420_native:" { if (NF != 4) exit 1; print $4 }')
+case "$uri" in
+  "") ;;
+  usb://iDPRT/SP420|usb://iDPRT/SP420\?*) /usr/sbin/lpadmin -x iDPRT_SP420_Native ;;
+  *) echo "Native queue points to another device. No files removed." >&2; exit 1 ;;
+esac
 /bin/rm -f /Library/Printers/SP420Native/rastertosp420 \
   /Library/Printers/SP420Native/idprt-sp420-native.ppd \
   /Library/Printers/SP420Native/SP420-Native.ppd \

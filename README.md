@@ -89,7 +89,7 @@ Automated tests do not print, access USB, require administrator privileges, or c
 sudo /bin/sh /Library/Printers/SP420Native/uninstall.sh
 ```
 
-Finish or cancel pending native-queue jobs first; the uninstaller refuses to run while they remain. It then removes the native queue and this driver's own files. It preserves the original vendor queue and other printers.
+Finish or cancel native-queue jobs before installing or uninstalling. Both operations stop if the job list is unavailable. If the dedicated queue name points to a different device, resolve the name conflict in Printers & Scanners first. The uninstaller removes the native queue and this driver's own files. It preserves the original vendor queue and other printers.
 
 ## Contribute or report a problem
 

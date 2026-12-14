@@ -25,9 +25,10 @@ The suite combines four kinds of checks:
   Raw archive names are checked as well as the BOM and expanded filesystem, so
   AppleDouble metadata cannot hide behind the system's resource-fork merging.
   Expanded files and the archive must contain neither the marker nor `/Users/`
-  home paths. Shell scripts receive syntax checks. Only the extracted,
-  self-contained USB URI predicate is executed; installer and uninstaller scripts
-  are never executed.
+  home paths. Shell scripts receive syntax checks. The tests extract the URI and queue decision
+  sections and substitute synthetic responses for CUPS commands. They check saved
+  and discovered USB devices, conflicting queues, absent printers, job status,
+  scheduler failures and exact queue changes without running privileged operations.
 
 The package cleaner is tested for safe path handling, rejection of signed or
 unrecognized signature states before mutation, and preservation of every payload

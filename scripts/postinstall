@@ -16,11 +16,23 @@ valid_uri() {
   case "$1" in *[![:graph:]]*) return 1 ;; esac
   return 0
 }
+# CUPS reports IPP_NOT_FOUND when the printer list is empty.
+devices=$(/usr/bin/lpstat -v 2>&1) || {
+  [ "$devices" = "lpstat: No destinations added." ] || {
+    echo "Cannot verify installed printers. Check the printing service and retry." >&2
+    exit 1
+  }
+  devices=
+}
 uri=
 for saved_queue in "$queue" iDPRT_SP420; do
-  line=$(/usr/bin/lpstat -v "$saved_queue" 2>/dev/null || true)
+  line=$(printf '%s\n' "$devices" | /usr/bin/awk -v name="$saved_queue:" 'tolower($3) == tolower(name) { print }')
   candidate=${line#*: }
   if valid_uri "$candidate"; then uri=$candidate; break; fi
+  if [ "$saved_queue" = "$queue" ] && [ -n "$line" ]; then
+    echo "Native queue points to another device. Leaving the queue unchanged." >&2
+    exit 1
+  fi
 done
 if [ -z "$uri" ]; then
   uri=$(/usr/sbin/lpinfo --include-schemes usb -v 2>/dev/null | \

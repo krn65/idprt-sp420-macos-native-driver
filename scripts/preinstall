@@ -28,8 +28,11 @@ for path in /Library /Library/Printers /Library/Printers/SP420Native \
   /Library/Printers/SP420Native/uninstall.sh; do
   check_path "$path"
 done
-jobs=$(/usr/bin/lpstat -o iDPRT_SP420_Native 2>/dev/null || true)
-[ -z "$jobs" ] || {
-  echo "Wait for native SP420 jobs to finish before installing." >&2
+# Query all active jobs so a missing native queue is valid on first install.
+jobs=$(/usr/bin/lpstat -o 2>/dev/null) || {
+  echo "Cannot check print jobs. Restore the printing service and retry." >&2
   exit 1
 }
+printf '%s\n' "$jobs" | /usr/bin/awk '
+  tolower($1) ~ /^idprt_sp420_native-[0-9]+$/ { exit 1 }
+' || { echo "Finish or cancel native SP420 jobs before continuing." >&2; exit 1; }

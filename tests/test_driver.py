@@ -394,6 +394,8 @@ class PackagingContractTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), b"arm64")
         result = command(["/usr/bin/codesign", "--verify", "--strict", str(binary)])
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        uninstall = self.payload / "Library/Printers/SP420Native/uninstall.sh"
+        self.assertEqual(uninstall.read_bytes(), (ROOT / "scripts/uninstall.sh").read_bytes())
 
     def test_published_checksum_matches_package(self):
         checksum = self.package.parent / "SHA256SUMS.txt"
@@ -407,6 +409,85 @@ class PackagingContractTests(unittest.TestCase):
                 with self.subTest(script=path.name):
                     result = command(["/bin/sh", "-n", str(path)])
                     self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+
+    def queue_check(self, script, **responses):
+        # Run only queue decisions with synthetic responses and no real CUPS tools.
+        source = (ROOT / "scripts" / script).read_text()
+        if script == "postinstall":
+            snippet = source[source.index("valid_uri()"):source.index("# Migrate")]
+        else:
+            snippet = source[source.index("jobs=$("):].split("/bin/rm -f")[0]
+        for path in ["/usr/bin/lpstat", "/usr/sbin/lpinfo", "/usr/sbin/lpadmin"]:
+            snippet = snippet.replace(path, Path(path).name)
+        self.assertNotRegex(snippet.replace("/usr/bin/awk", ""), r"/(?:usr|bin|sbin)/")
+        mocks = """
+set -eu
+queue=iDPRT_SP420_Native
+driver_dir=/synthetic
+lpstat() {
+    case "$*" in
+        -o) printf '%s' "${JOBS:-}"; return "${JOB_STATUS:-0}" ;;
+        -v) printf '%s' "${DEVICES:-}"; return "${DEVICE_STATUS:-0}" ;;
+        *) exit 2 ;;
+    esac
+}
+lpinfo() { printf '%s' "${USB:-}"; }
+lpadmin() { printf '%s\\n' "$@"; return "${ADMIN_STATUS:-0}"; }
+"""
+        return command(["/bin/sh", "-c", mocks + snippet],
+                       env={"PATH": "/nonexistent", "LC_ALL": "C", **responses})
+
+    def test_pending_jobs_and_scheduler_failure(self):
+        for script in ["preinstall", "uninstall.sh"]:
+            for responses, ok in [({}, True), ({"JOB_STATUS": "1"}, False),
+                                  ({"JOBS": "iDPRT_SP420_Native-123 user"}, False),
+                                  ({"JOBS": "other-1 user\nidprt_sp420_native-2 user"}, False),
+                                  ({"JOBS": "iDPRT_SP420_Native_copy-3 user"}, True)]:
+                with self.subTest(script=script, responses=responses):
+                    result = self.queue_check(script, **responses)
+                    self.assertEqual(result.returncode == 0, ok, result.stderr)
+                    self.assertFalse(result.stdout)
+
+    def test_uninstall_queue_ownership(self):
+        native = "device for iDPRT_SP420_Native: usb://iDPRT/SP420"
+        for responses, ok, remove in [
+                ({"DEVICES": native}, True, True),
+                ({"DEVICES": native, "ADMIN_STATUS": "1"}, False, True),
+                ({"DEVICES": "device for iDPRT_SP420: usb://iDPRT/SP420"}, True, False),
+                ({"DEVICES": "device for iDPRT_SP420_Native: ipp://other"}, False, False),
+                ({"DEVICE_STATUS": "1", "DEVICES": "lpstat: No destinations added."}, True, False),
+                ({"DEVICE_STATUS": "1"}, False, False)]:
+            with self.subTest(responses=responses):
+                result = self.queue_check("uninstall.sh", **responses)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                self.assertEqual(result.stdout, b"-x\niDPRT_SP420_Native\n" if remove else b"")
+
+    def test_install_queue_selection(self):
+        usb = "usb://iDPRT/SP420"
+        vendor = {"USB": "direct usb://other\ndirect " + usb,
+                  "DEVICES": "device for iDPRT_SP420: " + usb + "?serial=V"}
+        saved = "device for iDPRT_SP420_Native: "
+        for responses, chosen in [({}, None), ({"USB": vendor["USB"]}, usb),
+                                  (vendor, usb + "?serial=V"),
+                                  ({"DEVICES": vendor["DEVICES"] + "\n" + saved + usb + "?serial=N"}, usb + "?serial=N")]:
+            with self.subTest(responses=responses):
+                result = self.queue_check("postinstall", **responses)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = ["-p", "iDPRT_SP420_Native", "-E", "-D", "iDPRT SP420 (Native)",
+                            "-v", chosen, "-P", "/synthetic/idprt-sp420-native.ppd",
+                            "-o", "printer-is-shared=false"] if chosen else []
+                self.assertEqual(result.stdout.decode().splitlines(), expected)
+        fresh = self.queue_check("postinstall", DEVICE_STATUS="1",
+                                 DEVICES="lpstat: No destinations added.", USB=vendor["USB"])
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertIn(usb.encode(), fresh.stdout)
+        unavailable = self.queue_check("postinstall", DEVICE_STATUS="1", USB=vendor["USB"])
+        self.assertNotEqual(unavailable.returncode, 0)
+        self.assertFalse(unavailable.stdout)
+        conflict = self.queue_check("postinstall", USB=vendor["USB"], DEVICES=saved + "ipp://other")
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertFalse(conflict.stdout)
+        self.assertNotEqual(self.queue_check("postinstall", **vendor, ADMIN_STATUS="1").returncode, 0)
 
     def test_postinstall_uri_validation_without_system_side_effects(self):
         source = (ROOT / "scripts/postinstall").read_text()
