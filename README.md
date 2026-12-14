@@ -8,7 +8,7 @@ Developed and maintained by **Kollin Napier**, with rendering code and a PPD tem
 
 | Configuration | Status as of November 1, 2026 |
 | --- | --- |
-| iDPRT SP420 connected by USB to an Apple silicon Mac, macOS 27.0.1 | Physically tested: diagnostic, full-page output, and a real Pirate Ship shipping label |
+| iDPRT SP420 connected by USB to an Apple silicon Mac, macOS 27.0.1 | Physically tested with the 0.2.0 development build: diagnostic, full-page output, and a real Pirate Ship shipping label. Later changes are covered by the automated tests |
 | Other Apple silicon Macs or macOS versions | Not physically verified |
 | Intel Macs, other printer models, Bluetooth, and network printers | Not supported by this release |
 
@@ -16,14 +16,14 @@ The build targets macOS 14 or later. That deployment target is **not** a tested 
 
 ## Install
 
-The installer creates **iDPRT SP420 (Native)**. It preserves existing printers and does not change the system's default printer.
+The installer creates **iDPRT SP420 (Native)**. It preserves existing printers and does not change the system's default printer. Installing again or upgrading gives that queue a fresh copy of the driver file, which resets its printer options, such as darkness, speed, and media tracking, to the defaults described below. If you changed them, set them again afterward.
 
 1. Connect and power on the SP420.
-2. Download `idprt-sp420-macos-native-driver-0.3.0.pkg` and `SHA256SUMS.txt` from the [latest release](https://github.com/krn65/idprt-sp420-macos-native-driver/releases/latest).
-3. In Terminal, run this from the download folder and compare the result with the package's line in `SHA256SUMS.txt`:
+2. Download the versioned `.pkg` and `SHA256SUMS.txt` from the [latest release](https://github.com/krn65/idprt-sp420-macos-native-driver/releases/latest).
+3. In Terminal, run this from the download folder with just that release’s package and checksum file. Proceed only if the package reports `OK`:
 
    ```sh
-   shasum -a 256 idprt-sp420-macos-native-driver-0.3.0.pkg
+   shasum -a 256 -c SHA256SUMS.txt
    ```
 
 4. Open the package with macOS Installer and approve the administrator prompt.
@@ -33,13 +33,14 @@ The installer creates **iDPRT SP420 (Native)**. It preserves existing printers a
 
 If macOS blocks the installer because its developer cannot be verified, review the download and use **System Settings → Privacy & Security → Open Anyway** for that package, following [Apple's instructions](https://support.apple.com/en-us/102445). A managed Mac may prohibit this exception.
 
-Optional, for users who already have GitHub CLI: verify the package's GitHub build provenance with the release workflow and tag constrained explicitly:
+Optional, for users who already have GitHub CLI: verify the package's GitHub build provenance with the release workflow and tag constrained explicitly. Replace the example version with the downloaded release version.
 
 ```sh
-gh attestation verify idprt-sp420-macos-native-driver-0.3.0.pkg \
+version=0.3.0
+gh attestation verify "idprt-sp420-macos-native-driver-${version}.pkg" \
   --repo krn65/idprt-sp420-macos-native-driver \
   --signer-workflow krn65/idprt-sp420-macos-native-driver/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.3.0 --deny-self-hosted-runners
+  --source-ref "refs/tags/v${version}" --deny-self-hosted-runners
 ```
 
 ### Paper size
@@ -67,13 +68,12 @@ Requirements: an Apple silicon Mac and Xcode Command Line Tools. Tests and packa
 From the repository root:
 
 ```sh
-make build
-make test
-make test-sanitize
-make package
+make verify
 ```
 
-The executable is written to `build/rastertosp420`; the installer is written to `dist/idprt-sp420-macos-native-driver-0.3.0.pkg`. Open that locally built package with macOS Installer.
+After all checks pass, open the verified installer under `dist/<version>/` with macOS Installer. The same directory contains its checksum and two synthetic [acceptance labels](docs/verification.md). Use the package from the successful run. A failed run may leave an earlier build in place.
+
+`make package` is an alias for `make verify`. For just the standalone filter, `make build` writes `build/rastertosp420`.
 
 There are no downloaded libraries or third-party runtime packages. The driver links to Apple's system CUPS library and uses macOS's existing USB backend. Runtime does not need Python, Homebrew, Rosetta, a kernel extension, or an external print server.
 

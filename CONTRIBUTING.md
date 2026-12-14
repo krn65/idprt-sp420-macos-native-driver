@@ -15,11 +15,10 @@ If the issue may be a vulnerability, follow [SECURITY.md](SECURITY.md) instead o
 On an Apple silicon Mac with Xcode Command Line Tools and Python 3.9 or later:
 
 ```sh
-make build
-make test
-make test-sanitize
-make package
+make verify
 ```
+
+For focused work, use `make test` for the packaged driver and installer or `make test-sanitize` for the instrumented renderer and filter. Run `make verify` once before handoff. Follow [release verification](docs/verification.md) for physical checks and release evidence.
 
 Keep generated files in the ignored build or distribution directories. Do not commit compiled executables, installer packages, machine logs, or personal test data. Add regression tests for behavior changes. Tests must run without a printer, administrator privileges, network access, or third-party Python packages.
 

@@ -1,9 +1,11 @@
 # Offline tests
 
-Run `make test` on macOS with Xcode Command Line Tools and Python 3. Run
-`make test-sanitize` to compile and exercise the same suite with AddressSanitizer
-and UndefinedBehaviorSanitizer. Python uses only its standard library. Tests
-compile into a temporary directory and remove their fixtures when finished.
+Use `make verify` on Apple silicon macOS with Xcode Command Line Tools and Python 3.9+.
+It runs the instrumented checks first, then builds one package in a private temporary
+source copy. The normal wire and PDF tests use the extracted release filter and PPD.
+The verified package, checksum and synthetic PDFs go to `dist/<version>/`.
+Use `make test` for just the normal checks without export or `make test-sanitize`
+for the instrumented filter and renderer without packaging. Python uses only its standard library.
 No test contacts a printer, opens USB, submits a CUPS job, requires administrator
 access, or downloads a dependency.
 
@@ -15,9 +17,9 @@ The suite combines four kinds of checks:
   initialization, bitmap mode, pixel polarity, rows, copies, page ordering,
   options, and rejection of malformed or unsupported input without partial
   printer output.
-- A small synthetic two-page PDF is converted by macOS CoreGraphics/CUPS to
+- Synthetic two-page PDFs for 100 × 150 mm and 4 × 6 inches are converted by macOS CoreGraphics/CUPS to
   verify the real raster formats, page sizing, and collated/uncollated copies.
-  This integration check skips if the system `cupsfilter` tool is unavailable.
+  The integration check skips if `cupsfilter` is unavailable. Export requires zero skips.
 - Package integration checks rebuild in a temporary directory containing a
   generated privacy marker, expand the package without installing it, and check
   its exact file allowlist, modes, root ownership in the BOM, metadata, install
@@ -45,8 +47,7 @@ Sanitizers instrument this project's code and test helpers; Apple's system CUPS
 library is not rebuilt or instrumented. LeakSanitizer is disabled because it is
 not supported by the macOS sanitizer runtime. Passing tests is evidence for the
 covered behavior, not a guarantee that software has no vulnerabilities.
-The package check always builds the normal release binary, including during
-`make test-sanitize`; the raster and renderer checks use the sanitized build.
+The package itself is always built with release flags.
 
 Physical printing is separate. The maintainer confirmed a diagnostic and a full
 page on an SP420 connected to an Apple-silicon Mac running macOS 27.0.1, followed

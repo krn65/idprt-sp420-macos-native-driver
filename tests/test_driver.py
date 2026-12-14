@@ -53,8 +53,23 @@ def decode_job(data):
     return pages
 
 
-def pdf_fixture(pages=2):
+STOCK = {"w283h425": ("100x150mm", 283.4646, 425.1969, b"SIZE 100.0 mm, 150.0 mm\r\n"),
+         "w288h432": ("4x6in", 288, 432, b"SIZE 101.6 mm, 152.4 mm\r\n")}
+
+
+def pdf_fixture(size, pages=2):
     """Create a tiny synthetic PDF using only the standard library."""
+    stock, width, height, _ = STOCK[size]
+    # Fixed Code 39 *SP420*, nine alternating elements per character.
+    bars = []
+    x = (width - 111 * 1.5) / 2
+    for pattern in (0x094, 0x046, 0x052, 0x031, 0x061, 0x034, 0x094):
+        for bit in range(8, -1, -1):
+            length = 4.5 if pattern & (1 << bit) else 1.5
+            if bit % 2 == 0:
+                bars.append(f"{x:.3f} 80 {length} 48 re f")
+            x += length
+        x += 1.5
     objects = [b"", b""]
     kids = []
     for page in range(pages):
@@ -62,10 +77,15 @@ def pdf_fixture(pages=2):
         content_id = page_id + 1
         font_id = 3 + pages * 2
         kids.append(f"{page_id} 0 R")
-        objects.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 283.4646 425.1969] "
+        objects.append((f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] "
                         f"/Resources << /Font << /F1 {font_id} 0 R >> >> "
                         f"/Contents {content_id} 0 R >>").encode())
-        stream = f"BT /F1 18 Tf 30 370 Td (SYNTHETIC TEST PAGE {page + 1}) Tj ET\n".encode()
+        stream = (f"1 w 12 12 {width-24} {height-24} re S 40 200 72 72 re S\n"
+                  f"BT /F1 18 Tf 30 370 Td (SP420   /   PAGE {page + 1}) Tj ET\n"
+                  f"BT /F1 12 Tf 30 345 Td ({stock}    Print at 100%) Tj ET\n"
+                  "BT /F1 12 Tf 130 235 Td (1 inch square) Tj ET\n"
+                  "BT /F1 12 Tf 120 60 Td (SP420) Tj ET\n"
+                  + "\n".join(bars) + "\n").encode()
         objects.append(f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"endstream")
     objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
@@ -84,6 +104,54 @@ def pdf_fixture(pages=2):
     return bytes(data)
 
 
+class ReleaseBuild:
+    """One private build shared by the wire tests and package inspections."""
+
+    def __init__(self, work):
+        self.work = work
+        # A generated marker catches build-directory leaks without encoding a
+        # maintainer's account name or other personal information in this suite.
+        self.source = self.work / ("PRIVATE_SOURCE_MARKER_" + os.urandom(8).hex())
+        self.source.mkdir()
+        for name in ["src", "ppd", "scripts"]:
+            shutil.copytree(ROOT / name, self.source / name)
+        for name in ["LICENSE", "VERSION"]:
+            shutil.copy2(ROOT / name, self.source / name)
+        self.version = (self.source / "VERSION").read_text().strip()
+        result = command(["/bin/sh", "scripts/build-package.sh"], cwd=self.source)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+        self.package = self.source / "dist" / f"idprt-sp420-macos-native-driver-{self.version}.pkg"
+        self.expanded = self.work / "expanded"
+        result = command(["/usr/sbin/pkgutil", "--expand-full", str(self.package),
+                          str(self.expanded)])
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+
+    def export(self):
+        dest = ROOT / "dist" / self.version
+        dest.mkdir(parents=True, exist_ok=True)
+        for path in (self.package, self.package.parent / "SHA256SUMS.txt"):
+            shutil.copyfile(path, dest / path.name)
+        digest = hashlib.sha256((dest / self.package.name).read_bytes()).hexdigest()
+        if (dest / "SHA256SUMS.txt").read_text() != f"{digest}  {self.package.name}\n":
+            raise RuntimeError("Exported package checksum mismatch")
+        for size, (stock, *_) in STOCK.items():
+            (dest / f"acceptance-{stock}.pdf").write_bytes(pdf_fixture(size))
+        print(f"Verified {dest / self.package.name}  SHA256 {digest}")
+
+
+release = None
+
+
+def setUpModule():
+    global release
+    if not SANITIZE and release is None:  # Also support unittest discovery.
+        workspace = tempfile.TemporaryDirectory(prefix="sp420-package-tests-")
+        unittest.addModuleCleanup(workspace.cleanup)
+        release = ReleaseBuild(Path(workspace.name))
+
+
 class NativeDriverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -100,9 +168,15 @@ class NativeDriverTests(unittest.TestCase):
         flags = ["-Wall", "-Wextra", "-Werror", "-Wno-deprecated-declarations"]
         flags += (["-O1", "-g", "-fno-omit-frame-pointer", "-fsanitize=address,undefined"]
                   if SANITIZE else ["-O2"])
-        for source, target in [(ROOT / "src/rastertosp420.c", cls.binary),
-                               (ROOT / "tests/fixture_writer.c", cls.fixture),
-                               (ROOT / "tests/test_render.c", cls.units)]:
+        targets = [(ROOT / "tests/fixture_writer.c", cls.fixture),
+                   (ROOT / "tests/test_render.c", cls.units)]
+        if SANITIZE:
+            targets.append((ROOT / "src/rastertosp420.c", cls.binary))
+        else:
+            driver = release.expanded / "Payload/Library/Printers/SP420Native"
+            cls.binary = driver / "rastertosp420"
+            cls.env["PPD"] = str(driver / "idprt-sp420-native.ppd")
+        for source, target in targets:
             result = command(["xcrun", "clang", *flags, str(source), "-lcups", "-o", str(target)])
             if result.returncode:
                 raise RuntimeError(result.stderr.decode(errors="replace"))
@@ -163,6 +237,8 @@ class NativeDriverTests(unittest.TestCase):
 
     def test_metadata_is_not_in_wire_output(self):
         result = self.run_filter(self.fixture_data())
+        if not SANITIZE:
+            self.assertIn(f"DEBUG: rastertotspl {release.version}:".encode(), result.stderr)
         self.assertNotIn(b"synthetic-user", result.stdout)
         self.assertNotIn(b"synthetic-title", result.stdout)
 
@@ -247,49 +323,39 @@ class NativeDriverTests(unittest.TestCase):
     @unittest.skipUnless(Path("/usr/sbin/cupsfilter").exists(), "native macOS cupsfilter unavailable")
     def test_coregraphics_copy_collation_integration(self):
         pdf = self.work / "synthetic.pdf"
-        pdf.write_bytes(pdf_fixture())
-        for collate, counts in [("True", [1, 1, 1, 1]), ("False", [2, 2])]:
-            with self.subTest(collate=collate):
-                raster = command(["/usr/sbin/cupsfilter", "-p", self.env["PPD"],
-                                  "-i", "application/pdf", "-m", "application/vnd.cups-raster",
-                                  "-n", "2", "-o", "PageSize=w283h425", "-o", "Collate=" + collate,
-                                  str(pdf)], env=self.env)
-                self.assertEqual(raster.returncode, 0, raster.stderr.decode(errors="replace"))
-                result = self.run_filter(raster.stdout, copies="2")
-                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
-                pages = decode_job(result.stdout)
-                self.assertEqual([p["copies"] for p in pages], counts)
-                for page in pages:
-                    self.assertIn(b"SIZE 100.0 mm, 150.0 mm\r\n", page["commands"])
-                    self.assertGreater(sum(byte != 255 for byte in page["pixels"]), 100)
+        for size, (_, _, _, expected) in STOCK.items():
+            pdf.write_bytes(pdf_fixture(size))
+            original = []
+            for collate, counts in [("False", [2, 2]), ("True", [1, 1, 1, 1])]:
+                with self.subTest(size=size, collate=collate):
+                    raster = command(["/usr/sbin/cupsfilter", "-p", self.env["PPD"],
+                                      "-i", "application/pdf", "-m", "application/vnd.cups-raster",
+                                      "-n", "2", "-o", "PageSize=" + size, "-o", "Collate=" + collate,
+                                      str(pdf)], env=self.env)
+                    self.assertEqual(raster.returncode, 0, raster.stderr.decode(errors="replace"))
+                    result = self.run_filter(raster.stdout, copies="2")
+                    self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+                    pages = decode_job(result.stdout)
+                    self.assertEqual([p["copies"] for p in pages], counts)
+                    pixels = [page["pixels"] for page in pages]
+                    self.assertTrue(pixels[0] != pixels[1], "two distinct PDF pages rendered identically")
+                    if collate == "False":
+                        original = pixels
+                    else:
+                        self.assertTrue(pixels == original * 2, "collation changed page order")
+                    for page in pages:
+                        self.assertIn(expected, page["commands"])
+                        self.assertGreater(sum(byte != 255 for byte in page["pixels"]), 100)
 
 
 class PackagingContractTests(unittest.TestCase):
-    """Build and inspect a package without ever executing its install scripts."""
-
     @classmethod
     def setUpClass(cls):
-        cls.workspace = tempfile.TemporaryDirectory(prefix="sp420-package-tests-")
-        cls.addClassCleanup(cls.workspace.cleanup)
-        cls.work = Path(cls.workspace.name)
-        # A generated marker catches build-directory leaks without encoding a
-        # maintainer's account name or other personal information in this suite.
-        cls.source = cls.work / ("PRIVATE_SOURCE_MARKER_" + os.urandom(8).hex())
-        cls.source.mkdir()
-        for name in ["src", "ppd", "scripts"]:
-            shutil.copytree(ROOT / name, cls.source / name)
-        for name in ["LICENSE", "VERSION"]:
-            shutil.copy2(ROOT / name, cls.source / name)
-        cls.version = (cls.source / "VERSION").read_text().strip()
-        result = command(["/bin/sh", "scripts/build-package.sh"], cwd=cls.source)
-        if result.returncode:
-            raise RuntimeError(result.stderr.decode(errors="replace"))
-        cls.package = cls.source / "dist" / f"idprt-sp420-macos-native-driver-{cls.version}.pkg"
-        cls.expanded = cls.work / "expanded"
-        result = command(["/usr/sbin/pkgutil", "--expand-full", str(cls.package),
-                          str(cls.expanded)])
-        if result.returncode:
-            raise RuntimeError(result.stderr.decode(errors="replace"))
+        cls.work = release.work
+        cls.source = release.source
+        cls.version = release.version
+        cls.package = release.package
+        cls.expanded = release.expanded
         cls.raw = cls.work / "raw"
         cls.raw.mkdir()
         for name in ["Payload", "Scripts"]:
@@ -370,6 +436,10 @@ class PackagingContractTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o755)
         self.assertEqual((self.payload / "Library/Printers/SP420Native/LICENSE").read_bytes(),
                          (ROOT / "LICENSE").read_bytes())
+        # CUPS reports NickName as the queue's make and model; keep it on the release version.
+        ppd = (self.payload / "Library/Printers/SP420Native/idprt-sp420-native.ppd").read_text()
+        nicknames = re.findall(r"^\*NickName: .*$", ppd, re.M)
+        self.assertEqual(nicknames, [f'*NickName: "iDPRT SP420 Native TSPL, {self.version}"'])
 
     def test_release_bytes_have_no_absolute_source_or_home_paths(self):
         forbidden = [b"/Users/", bytes(str(self.source), "utf-8"), self.source.name.encode()]
@@ -548,4 +618,17 @@ lpadmin() { printf '%s\\n' "$@"; return "${ADMIN_STATUS:-0}"; }
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    export = sys.argv[1:] == ["--export"]
+    if export:
+        sys.argv.pop()
+    if not export:
+        unittest.main(verbosity=2, defaultTest="NativeDriverTests" if SANITIZE else None)
+    else:
+        with tempfile.TemporaryDirectory(prefix="sp420-package-tests-") as work:
+            release = ReleaseBuild(Path(work))
+            result = unittest.main(verbosity=2, exit=False).result
+            if not result.wasSuccessful():
+                sys.exit(1)
+            if result.skipped:
+                sys.exit("Cannot export with skipped checks")
+            release.export()

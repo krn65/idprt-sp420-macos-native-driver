@@ -13,7 +13,8 @@ trap '/bin/rm -rf "$package_work"' EXIT HUP INT TERM
 payload="$package_work/root/Library/Printers/SP420Native"
 /bin/mkdir -p "$payload" "$package_work/scripts"
 /bin/cp -X build/rastertosp420 "$payload/rastertosp420"
-/bin/cp -X ppd/idprt-sp420-native.ppd "$payload/idprt-sp420-native.ppd"
+# Keep the source PPD usable without embedding a second release version.
+/usr/bin/sed "/^\*NickName:/s/\"$/, $version\"/" ppd/idprt-sp420-native.ppd > "$payload/idprt-sp420-native.ppd"
 /bin/cp -X LICENSE "$payload/LICENSE"
 /bin/cp -X scripts/uninstall.sh "$payload/uninstall.sh"
 /bin/cp -X scripts/preinstall scripts/postinstall "$package_work/scripts/"
