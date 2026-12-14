@@ -48,6 +48,8 @@ The default is **100 × 150 mm**, matching the original driver's actual default 
 
 The driver renders at 203 dpi. Supported custom media is 50–108 mm wide and 25–300 mm long. Darkness, speed, and media tracking default to **Use printer setting**. Explicit changes can persist in the printer; leave those defaults unless a change is needed.
 
+One print job can contain up to 1,000 label pages. Collated copies count as separate pages, so split larger batches into several jobs.
+
 ### Printer not added automatically
 
 The driver files are installed in `/Library/Printers/SP420Native`. If no queue appears, connect the SP420 and add it in **System Settings → Printers & Scanners**. Choose **Other…** in the printer software selection and select:

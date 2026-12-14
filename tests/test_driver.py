@@ -136,6 +136,7 @@ class NativeDriverTests(unittest.TestCase):
         result = self.run_filter(data, **kwargs)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b"", "failed jobs must not emit printer commands")
+        return result
 
     def test_private_renderer_units(self):
         result = command([str(self.units)], env=self.env)
@@ -186,6 +187,22 @@ class NativeDriverTests(unittest.TestCase):
         self.assertIn(b"SPEED 3\r\n", page["commands"])
         self.assertIn(b"GAP 3 mm, 0 mm\r\n", page["commands"])
 
+    def test_invalid_printer_settings_keep_printer_state(self):
+        # Malformed controls must not change persistent printer settings.
+        default = self.valid()[0]["commands"]
+        for options in ["MediaTracking=Black-Mark", "MediaTracking=gapp", "Darkness=abc",
+                        "MediaTracking=Gap GapHeight=bad", "MediaTracking=BlackMark GapHeight=2mm",
+                        "Darkness=9mm", "PrintSpeed=fast", "PrintSpeed="]:
+            with self.subTest(options=options):
+                self.assertEqual(self.valid(options=options)[0]["commands"], default)
+        # Recognized choices and numeric clamping keep their existing behavior.
+        for options, expected in [("MediaTracking=BlackMark", b"BLINE 2 mm, 0 mm\r\n"),
+                                  ("MediaTracking=continuous", b"GAP 0 mm, 0 mm\r\n"),
+                                  ("Darkness=20", b"DENSITY 15\r\n"),
+                                  ("PrintSpeed=0", b"SPEED 1\r\n")]:
+            with self.subTest(options=options):
+                self.assertIn(expected, self.valid(options=options)[0]["commands"])
+
     def test_halftone_modes_keep_binary_extremes(self):
         golden = self.valid()[0]["pixels"]
         for mode in ["Ordered", "Diffusion"]:
@@ -197,6 +214,9 @@ class NativeDriverTests(unittest.TestCase):
                      "large-media", "copies-excess"]:
             with self.subTest(mode=mode):
                 self.rejected(self.fixture_data(mode))
+        with self.subTest(mode="too-many-pages"):
+            result = self.rejected(self.fixture_data("too-many-pages"))
+            self.assertIn(b"ERROR: Jobs are limited to 1000 raster pages", result.stderr)
 
     def test_reject_truncated_pixel_stream(self):
         self.rejected(self.fixture_data("truncated-pixels"))

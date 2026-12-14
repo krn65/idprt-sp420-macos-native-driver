@@ -44,8 +44,8 @@
 #endif
 #define VERSION DRIVER_VERSION
 #define MAX_WIDTH_DOTS 864     /* DL-888B: 108 mm print head @ 203 dpi */
-#define MAX_WIDTH_MM   108.0
 #define MAX_HEIGHT_DOTS 2400
+#define MAX_PAGES 1000         /* Collated copies arrive as separate pages. */
 
 static FILE *job_output;
 static volatile sig_atomic_t cancelled;
@@ -113,16 +113,28 @@ clampi(int v, int lo, int hi)
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/* A whole decimal number, clamped; anything else keeps the printer's setting (-1). */
+static int
+printer_setting(const char *s, int lo, int hi)
+{
+  char *end;
+  long v = strtol(s, &end, 10);
+
+  if (end == s || *end)
+    return -1;
+  return v < lo ? lo : (v > hi ? hi : (int)v);
+}
+
 static void
 read_opts(opts_t *o, int num_options, cups_option_t *options, ppd_file_t *ppd)
 {
   const char *s;
 
   s = get_opt("Darkness", num_options, options, ppd, "None");
-  o->darkness = !strcasecmp(s, "None") ? -1 : clampi(atoi(s), 0, 15);
+  o->darkness = printer_setting(s, 0, 15);
   s = get_opt("PrintSpeed", num_options, options, ppd, "None");
-  o->speed = !strcasecmp(s, "None") ? -1 : clampi(atoi(s), 1, 6);
-  o->gap_mm    = clampi(atoi(get_opt("GapHeight", num_options, options, ppd, "2")), 0, 20);
+  o->speed = printer_setting(s, 1, 6);
+  o->gap_mm    = printer_setting(get_opt("GapHeight", num_options, options, ppd, "2"), 0, 20);
   o->direction = clampi(atoi(get_opt("Direction", num_options, options, ppd, "0")), 0, 1);
   o->mirror    = clampi(atoi(get_opt("Mirror", num_options, options, ppd, "0")), 0, 1);
   o->xshift_mm = clampi(atoi(get_opt("XShift", num_options, options, ppd, "0")), -10, 10);
@@ -130,14 +142,14 @@ read_opts(opts_t *o, int num_options, cups_option_t *options, ppd_file_t *ppd)
   o->rotate    = atoi(get_opt("Rotate", num_options, options, ppd, "0")) == 180 ? 180 : 0;
 
   s = get_opt("MediaTracking", num_options, options, ppd, "None");
-  if (!strcasecmp(s, "None"))
-    o->media = MEDIA_SAVED;
-  else if (!strcasecmp(s, "BlackMark"))
+  if (!strcasecmp(s, "Gap") && o->gap_mm >= 0)
+    o->media = MEDIA_GAP;
+  else if (!strcasecmp(s, "BlackMark") && o->gap_mm >= 0)
     o->media = MEDIA_BLINE;
   else if (!strcasecmp(s, "Continuous"))
     o->media = MEDIA_CONTINUOUS;
   else
-    o->media = MEDIA_GAP;
+    o->media = MEDIA_SAVED; /* "None" or an unrecognized value. */
 
   s = get_opt("Halftone", num_options, options, ppd, "Threshold");
   if (!strcasecmp(s, "Ordered"))
@@ -379,7 +391,13 @@ main(int argc, char *argv[])
                       h.cupsBitsPerColor == h.cupsBitsPerPixel;
     int rgb_format = h.cupsColorSpace == CUPS_CSPACE_RGB &&
                      h.cupsBitsPerPixel == 24 && h.cupsBitsPerColor == 8;
-    if (cancelled || page > 1000 || h.cupsWidth == 0 || h.cupsHeight == 0 ||
+    if (page > MAX_PAGES)
+    {
+      fprintf(stderr, "ERROR: Jobs are limited to %d raster pages, including collated copies\n",
+              MAX_PAGES);
+      goto cleanup;
+    }
+    if (cancelled || h.cupsWidth == 0 || h.cupsHeight == 0 ||
         h.cupsWidth > MAX_WIDTH_DOTS || h.cupsHeight > MAX_HEIGHT_DOTS ||
         h.HWResolution[0] != 203 || h.HWResolution[1] != 203 ||
         h.cupsColorOrder != CUPS_ORDER_CHUNKED || (!gray_format && !rgb_format))

@@ -48,7 +48,7 @@ int main(int argc, char **argv)
   h.cupsBytesPerLine = (h.cupsWidth * h.cupsBitsPerPixel + 7) / 8;
   unsigned char *row = calloc(h.cupsBytesPerLine, 1);
   if (!row) return 2;
-  int pages = !strcmp(mode, "multipage") ? 2 : 1;
+  int pages = !strcmp(mode, "multipage") ? 2 : !strcmp(mode, "too-many-pages") ? 1001 : 1;
   int success = 1;
   for (int page = 0; page < pages; page++) {
     if (!cupsRasterWriteHeader2(r, &h)) { success = 0; break; }
