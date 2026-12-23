@@ -2,9 +2,8 @@
 """Offline tests. No printer, network, root access, or Python packages required."""
 from __future__ import annotations
 
-import os
 import hashlib
-from pathlib import Path
+import os
 import re
 import runpy
 import shutil
@@ -13,8 +12,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SANITIZE = "--sanitize" in sys.argv
@@ -117,7 +117,7 @@ class ReleaseBuild:
             shutil.copytree(ROOT / name, self.source / name)
         for name in ["LICENSE", "VERSION"]:
             shutil.copy2(ROOT / name, self.source / name)
-        self.version = (self.source / "VERSION").read_text().strip()
+        self.version = (self.source / "VERSION").read_text(encoding="utf-8").strip()
         result = command(["/bin/sh", "scripts/build-package.sh"], cwd=self.source)
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace"))
@@ -134,7 +134,8 @@ class ReleaseBuild:
         for path in (self.package, self.package.parent / "SHA256SUMS.txt"):
             shutil.copyfile(path, dest / path.name)
         digest = hashlib.sha256((dest / self.package.name).read_bytes()).hexdigest()
-        if (dest / "SHA256SUMS.txt").read_text() != f"{digest}  {self.package.name}\n":
+        checksum = (dest / "SHA256SUMS.txt").read_text(encoding="utf-8")
+        if checksum != f"{digest}  {self.package.name}\n":
             raise RuntimeError("Exported package checksum mismatch")
         for size, (stock, *_) in STOCK.items():
             (dest / f"acceptance-{stock}.pdf").write_bytes(pdf_fixture(size))
@@ -150,6 +151,10 @@ def setUpModule():
         workspace = tempfile.TemporaryDirectory(prefix="sp420-package-tests-")
         unittest.addModuleCleanup(workspace.cleanup)
         release = ReleaseBuild(Path(workspace.name))
+
+
+def tearDownModule():
+    """Python 3.9 runs registered module cleanups only when this hook exists."""
 
 
 class NativeDriverTests(unittest.TestCase):
@@ -195,8 +200,8 @@ class NativeDriverTests(unittest.TestCase):
         env = self.env.copy()
         if extra_env:
             env.update(extra_env)
-        result = command([str(self.binary), "1", "synthetic-user", "synthetic-title", copies, options],
-                         input=data, env=env)
+        result = command([str(self.binary), "1", "synthetic-user", "synthetic-title",
+                          copies, options], input=data, env=env)
         self.assertNotIn(b"AddressSanitizer", result.stderr)
         self.assertNotIn(b"runtime error:", result.stderr)
         return result
@@ -320,7 +325,8 @@ class NativeDriverTests(unittest.TestCase):
         pages = self.valid(extra_env={"PPD": str(self.work / "absent.ppd")})
         self.assertEqual(pages[0]["pixels"], b"\xaa\xaf\x55\x57")
 
-    @unittest.skipUnless(Path("/usr/sbin/cupsfilter").exists(), "native macOS cupsfilter unavailable")
+    @unittest.skipUnless(Path("/usr/sbin/cupsfilter").exists(),
+                         "native macOS cupsfilter unavailable")
     def test_coregraphics_copy_collation_integration(self):
         pdf = self.work / "synthetic.pdf"
         for size, (_, _, _, expected) in STOCK.items():
@@ -330,15 +336,16 @@ class NativeDriverTests(unittest.TestCase):
                 with self.subTest(size=size, collate=collate):
                     raster = command(["/usr/sbin/cupsfilter", "-p", self.env["PPD"],
                                       "-i", "application/pdf", "-m", "application/vnd.cups-raster",
-                                      "-n", "2", "-o", "PageSize=" + size, "-o", "Collate=" + collate,
-                                      str(pdf)], env=self.env)
+                                      "-n", "2", "-o", "PageSize=" + size,
+                                      "-o", "Collate=" + collate, str(pdf)], env=self.env)
                     self.assertEqual(raster.returncode, 0, raster.stderr.decode(errors="replace"))
                     result = self.run_filter(raster.stdout, copies="2")
                     self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
                     pages = decode_job(result.stdout)
                     self.assertEqual([p["copies"] for p in pages], counts)
                     pixels = [page["pixels"] for page in pages]
-                    self.assertTrue(pixels[0] != pixels[1], "two distinct PDF pages rendered identically")
+                    self.assertTrue(pixels[0] != pixels[1],
+                                    "two distinct PDF pages rendered identically")
                     if collate == "False":
                         original = pixels
                     else:
@@ -419,7 +426,8 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_package_metadata_and_scripts_are_expected(self):
         info = ET.parse(self.expanded / "PackageInfo").getroot()
-        self.assertEqual(info.attrib["identifier"], "io.github.krn65.idprt-sp420-macos-native-driver")
+        self.assertEqual(info.attrib["identifier"],
+                         "io.github.krn65.idprt-sp420-macos-native-driver")
         self.assertEqual(info.attrib["version"], self.version)
         # pkgbuild omits the attribute for its default root destination.
         self.assertEqual(info.attrib.get("install-location", "/"), "/")
@@ -437,7 +445,8 @@ class PackagingContractTests(unittest.TestCase):
         self.assertEqual((self.payload / "Library/Printers/SP420Native/LICENSE").read_bytes(),
                          (ROOT / "LICENSE").read_bytes())
         # CUPS reports NickName as the queue's make and model; keep it on the release version.
-        ppd = (self.payload / "Library/Printers/SP420Native/idprt-sp420-native.ppd").read_text()
+        ppd_path = self.payload / "Library/Printers/SP420Native/idprt-sp420-native.ppd"
+        ppd = ppd_path.read_text(encoding="utf-8")
         nicknames = re.findall(r"^\*NickName: .*$", ppd, re.M)
         self.assertEqual(nicknames, [f'*NickName: "iDPRT SP420 Native TSPL, {self.version}"'])
 
@@ -448,7 +457,8 @@ class PackagingContractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         metadata = ET.parse(toc).getroot()
         for tag in ["user", "group", "uid", "gid", "ea"]:
-            self.assertEqual(metadata.findall(".//" + tag), [], "unexpected build-account metadata")
+            self.assertEqual(metadata.findall(".//" + tag), [],
+                             "unexpected build-account metadata")
         # Inspect expanded contents as well as the compressed archive: searching
         # the archive alone cannot detect private strings inside its payload.
         for path in [self.package, toc, *self.expanded.rglob("*")]:
@@ -469,7 +479,7 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_published_checksum_matches_package(self):
         checksum = self.package.parent / "SHA256SUMS.txt"
-        self.assertEqual(checksum.read_text(),
+        self.assertEqual(checksum.read_text(encoding="utf-8"),
                          hashlib.sha256(self.package.read_bytes()).hexdigest() + "  " +
                          self.package.name + "\n")
 
@@ -482,7 +492,7 @@ class PackagingContractTests(unittest.TestCase):
 
     def queue_check(self, script, **responses):
         # Run only queue decisions with synthetic responses and no real CUPS tools.
-        source = (ROOT / "scripts" / script).read_text()
+        source = (ROOT / "scripts" / script).read_text(encoding="utf-8")
         if script == "postinstall":
             snippet = source[source.index("valid_uri()"):source.index("# Migrate")]
         else:
@@ -570,7 +580,8 @@ pkgutil() {
         saved = "device for iDPRT_SP420_Native: "
         for responses, chosen in [({}, None), ({"USB": vendor["USB"]}, usb),
                                   (vendor, usb + "?serial=V"),
-                                  ({"DEVICES": vendor["DEVICES"] + "\n" + saved + usb + "?serial=N"}, usb + "?serial=N")]:
+                                  ({"DEVICES": f"{vendor['DEVICES']}\n{saved}{usb}?serial=N"},
+                                   usb + "?serial=N")]:
             with self.subTest(responses=responses):
                 result = self.queue_check("postinstall", **responses)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -585,13 +596,15 @@ pkgutil() {
         unavailable = self.queue_check("postinstall", DEVICE_STATUS="1", USB=vendor["USB"])
         self.assertNotEqual(unavailable.returncode, 0)
         self.assertFalse(unavailable.stdout)
-        conflict = self.queue_check("postinstall", USB=vendor["USB"], DEVICES=saved + "ipp://other")
+        conflict = self.queue_check("postinstall", USB=vendor["USB"],
+                                    DEVICES=saved + "ipp://other")
         self.assertNotEqual(conflict.returncode, 0)
         self.assertFalse(conflict.stdout)
-        self.assertNotEqual(self.queue_check("postinstall", **vendor, ADMIN_STATUS="1").returncode, 0)
+        failed = self.queue_check("postinstall", **vendor, ADMIN_STATUS="1")
+        self.assertNotEqual(failed.returncode, 0)
 
     def test_postinstall_uri_validation_without_system_side_effects(self):
-        source = (ROOT / "scripts/postinstall").read_text()
+        source = (ROOT / "scripts/postinstall").read_text(encoding="utf-8")
         # Extract only the self-contained predicate. Never source or execute the
         # installer, which contains privileged CUPS configuration commands.
         match = re.search(r"^valid_uri\(\) \{\n.*?^\}\n", source, re.M | re.S)

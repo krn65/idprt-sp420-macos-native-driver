@@ -6,15 +6,16 @@ turns those into AppleDouble entries. Use Apple's documented archive/BOM tools
 to remove those entries; never install a package or execute its scripts.
 """
 # SPDX-License-Identifier: MIT
-from pathlib import Path, PurePosixPath
 import os
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
 
 
 def run(args, *, check=True, cwd=None):
+    """Run a tool with captured output, raising on failure unless check is false."""
     env = os.environ.copy()
     env.update(LC_ALL="C", COPYFILE_DISABLE="1")
     result = subprocess.run(args, capture_output=True, env=env, timeout=60, cwd=cwd)
@@ -24,16 +25,19 @@ def run(args, *, check=True, cwd=None):
 
 
 def require_unsigned(package):
+    """Raise ValueError unless pkgutil explicitly reports an unsigned package."""
     result = run(["/usr/sbin/pkgutil", "--check-signature", str(package)], check=False)
     # Fail closed for signed, damaged, unrecognized, or unverifiable inputs.
     # Unsigned component packages are explicitly reported this way by pkgutil.
     statuses = [line.strip() for line in result.stdout.decode(errors="replace").splitlines()
                 if line.strip().startswith("Status:")]
     if result.returncode != 1 or statuses != ["Status: no signature"]:
-        raise ValueError("Only an explicitly unsigned package may be cleaned; clean before signing.")
+        raise ValueError("Only an explicitly unsigned package may be cleaned; "
+                         "clean before signing.")
 
 
 def is_appledouble(name):
+    """Return whether an archive path is AppleDouble metadata; reject unsafe paths."""
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts:
         raise ValueError("Unsafe path in package archive or BOM.")
@@ -41,6 +45,7 @@ def is_appledouble(name):
 
 
 def clean_archive(archive, output):
+    """Replace a cpio archive with a copy that has no AppleDouble entries."""
     listing = run(["/usr/bin/tar", "-tf", str(archive)]).stdout.decode().splitlines()
     for name in listing:
         is_appledouble(name)  # Validate paths before passing an archive to tar.
@@ -53,6 +58,7 @@ def clean_archive(archive, output):
 
 
 def clean_package(package):
+    """Rebuild an unsigned component package in place without AppleDouble metadata."""
     package = Path(package).absolute()
     if package.is_symlink() or not package.is_file():
         raise ValueError("Expected a regular unsigned component package.")
@@ -85,7 +91,7 @@ def clean_package(package):
             if not is_appledouble(line.split("\t", 1)[0]):
                 retained.append(line)
         listing = work / "bom-list.txt"
-        listing.write_text("\n".join(retained) + "\n")
+        listing.write_text("\n".join(retained) + "\n", encoding="utf-8")
         run(["/usr/bin/mkbom", "-i", str(listing), str(expanded / "Bom")])
         payload_info.set("numberOfFiles", str(len(retained)))
         info.write(info_path, encoding="utf-8", xml_declaration=True)
