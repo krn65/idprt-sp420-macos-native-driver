@@ -23,10 +23,10 @@ local paths, printer identifiers, logs and real shipping documents.
 
 ## Local 0.3.1 candidate · December 13, 2026
 
-Uncommitted working tree based on `v0.3.0`, Apple silicon, macOS 27.2.1.
-The [local installer](../dist/0.3.1/idprt-sp420-macos-native-driver-0.3.1.pkg)
-matched its [checksum](../dist/0.3.1/SHA256SUMS.txt) at closeout.
-These files are ignored by Git. A fresh build can have a different digest.
+Working tree based on `v0.3.0`, uncommitted at the time, Apple silicon, macOS 27.2.1.
+The local installer matched its checksum at closeout. Installers and fixtures
+under `dist/` are ignored by Git, so a fresh clone does not include them.
+Run `make verify` to create them. A fresh build can have a different digest.
 
 ```text
 a54932d13eee42387e4db1e5a6c2c19495e53b21193a03281b3fc51fc59b057c
@@ -43,9 +43,43 @@ a54932d13eee42387e4db1e5a6c2c19495e53b21193a03281b3fc51fc59b057c
   for three. The [release workflow](../.github/workflows/release.yml) was
   checked locally only. GitHub execution and provenance remain unverified.
 
-Next, run the physical checks below with the [100 × 150 mm](../dist/0.3.1/acceptance-100x150mm.pdf)
-and [4 × 6 inch](../dist/0.3.1/acceptance-4x6in.pdf) fixtures. Queue checks
-used simulated responses. No live install, upgrade, uninstall or print was run.
+Queue checks used simulated responses. No live install, upgrade, uninstall or
+print was run.
+
+### Rebuild · December 23, 2026
+
+Built from `c4c37bc` plus uncommitted attribution and documentation edits, on
+Apple silicon, macOS 27.0.1. `make verify` passed.
+This local installer replaces the December 13 build as the candidate for
+physical testing:
+
+```text
+253698a63479347c66b6846507bb402f488dda3d62d11683c3b0e2aacfd995c8
+```
+
+Physical result, same day, on macOS 27.0.1 with a USB SP420:
+
+- Upgraded over the 0.2.0 development build. The installed files matched the
+  package contents byte for byte and the native model showed 0.3.1.
+- The native queue remained the system default, the vendor queue remained
+  present and options were at their defaults.
+- Two jobs completed on the native queue. The maintainer reported a good test
+  label and a good real shipping label. The stock size was not recorded.
+- Not recorded: the second stock size, collated and uncollated copies, a
+  disconnected install and uninstall.
+
+A later local build changed the package and signing identifiers and the
+uninstaller's receipt cleanup. `make verify` passed. With signatures removed, its
+filter is byte-identical to the printed build, and its PPD is unchanged. It
+installed over the printed build and the installed files matched the package. No
+print from this build is recorded:
+
+```text
+726971f0f1c484bb909bcd07c8ec8d846f458fc1cc8cd9e45b165577c8c13c74
+```
+
+The GitHub release is a separate build. Check its checksum and attestation before
+publication.
 
 ## Physical acceptance
 
@@ -68,6 +102,6 @@ and record custom queue options for rollback. Do not interrupt active jobs.
 4. With the native queue idle, check uninstall removes only the dedicated queue
    and driver files. Restore the previous package and options if needed.
 
-Only the 0.2.0 development build has recorded physical acceptance on macOS
-27.0.1 with an Apple silicon Mac and USB SP420, including a real Pirate Ship
-label. Automated results establish neither paper quality nor other OS support.
+The 0.2.0 development build has the fullest recorded physical acceptance, on
+macOS 27.0.1 with an Apple silicon Mac and USB SP420, including a real Pirate
+Ship label. The local 0.3.1 build has the limited result recorded above. Automated results establish neither paper quality nor other OS support.

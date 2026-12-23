@@ -18,7 +18,7 @@ For a private report, include the affected version, a concise impact description
 
 Download release assets from this repository's Releases page and compare their hashes with the published `SHA256SUMS.txt` file. A checksum detects different bytes; it does not prove publisher identity or make a compromised release trustworthy.
 
-The initial public installer is unsigned and not notarized by Apple. Its ARM64 filter uses ad-hoc signing. Users who need a stronger verification path should review and build the source, or wait for a Developer ID signed and notarized release. Do not disable Gatekeeper or SIP.
+The public installers are unsigned and not notarized by Apple. Its ARM64 filter uses ad-hoc signing. Users who need a stronger verification path should review and build the source, or wait for a Developer ID signed and notarized release. Do not disable Gatekeeper or SIP.
 
 Automated tests, sanitizers, and source review provide evidence for the paths inspected. They are not a guarantee of freedom from vulnerabilities. Sanitizers do not instrument Apple's system libraries. Keep macOS updated to receive system CUPS and platform security fixes.
 

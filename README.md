@@ -6,15 +6,17 @@ Rendering code and the PPD template are adapted from [hubooy/deli-tspl-cups](htt
 
 ## Tested compatibility
 
-| Configuration | Status as of November 1, 2026 |
+| Configuration | Status as of December 23, 2026 |
 | --- | --- |
-| iDPRT SP420 connected by USB to an Apple silicon Mac, macOS 27.0.1 | Physically tested with the 0.2.0 development build: diagnostic, full-page output, and a real Pirate Ship shipping label. Later changes are covered by the automated tests |
+| iDPRT SP420 connected by USB to an Apple silicon Mac, macOS 27.0.1 | A local 0.3.1 build was installed over 0.2.0 and printed a test label and a real shipping label. Fuller testing used the 0.2.0 development build: diagnostic, full-page output, and a real Pirate Ship shipping label |
 | Other Apple silicon Macs or macOS versions | Not physically verified |
 | Intel Macs, other printer models, Bluetooth, and network printers | Not supported by this release |
 
 The build targets macOS 14 or later. That deployment target is **not** a tested compatibility claim. Future macOS releases, including macOS 28, are untested. This removes the Rosetta dependency but still uses the CUPS filter/PPD interface supplied by macOS.
 
 ## Install
+
+This page describes the current source, which can be ahead of the latest published package. Check the [changelog](CHANGELOG.md) for unreleased changes. For instructions matching a download, open this README from that release's tag.
 
 The installer creates **iDPRT SP420 (Native)**. It preserves existing printers and does not change the system's default printer. Installing again or upgrading gives that queue a fresh copy of the driver file, which resets its printer options, such as darkness, speed, and media tracking, to the defaults described below. If you changed them, set them again afterward.
 
@@ -36,7 +38,7 @@ If macOS blocks the installer because its developer cannot be verified, review t
 Optional, for users who already have GitHub CLI: verify the package's GitHub build provenance with the release workflow and tag constrained explicitly. Replace the example version with the downloaded release version.
 
 ```sh
-version=0.3.0
+version=0.3.1
 gh attestation verify "idprt-sp420-macos-native-driver-${version}.pkg" \
   --repo krn65/idprt-sp420-macos-native-driver \
   --signer-workflow krn65/idprt-sp420-macos-native-driver/.github/workflows/release.yml \

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 — Unreleased
+## 0.3.1 — 2026-12-23
 
 - Preserve printer settings on malformed darkness, speed, tracking and gap-height input. Report the existing 1,000-raster-page limit explicitly.
 - Derive the packaged PPD nickname from VERSION. Verify and export the same installer with synthetic labels for both stock sizes.
@@ -9,7 +9,7 @@
 
 ## 0.3.0 — 2026-11-01
 
-First public release of the iDPRT SP420 Native Driver for macOS.
+First public release of the iDPRT SP420 Native Driver for macOS. Its GitHub release and downloads were withdrawn on 2026-12-23; use 0.3.1.
 
 - Native ARM64 CUPS raster filter with the SP420's verified initialization, bitmap framing, and tear-off sequence.
 - An independent PPD with 100 × 150 mm and true 4 × 6-inch paper sizes at 203 dpi.

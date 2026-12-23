@@ -2,7 +2,7 @@ Native ARM64 CUPS driver for the USB iDPRT SP420.
 
 This patch keeps malformed print controls from changing saved settings, explains the 1,000-page raster limit and checks pending jobs before installation or removal. Reinstalling refreshes the native queue’s PPD and resets queue options. Record any custom settings first.
 
-Physical testing of this candidate is pending. The 0.2.0 development build was physically verified on macOS 27.0.1 with an Apple-silicon Mac: a diagnostic, a full-page native-queue test, and a real Pirate Ship label. Later changes are covered by the automated tests. Other macOS versions and printer models are not claimed as physically tested. The build deployment target is macOS 14.0.
+A local build of 0.3.1 was installed over 0.2.0 on an Apple-silicon Mac running macOS 27.0.1 and printed a test label and a real shipping label on a USB SP420. Copy ordering is covered by automated tests only. The earlier 0.2.0 development build was tested more fully: a diagnostic, a full-page native-queue test, and a real Pirate Ship label. Other macOS versions and printer models are not claimed as physically tested. The build deployment target is macOS 14.0.
 
 Download the `.pkg` and `SHA256SUMS.txt`, verify the checksum, then open the installer. Select **iDPRT SP420 (Native)** in the normal macOS print dialog. Default stock is 100 x 150 mm; true 4 x 6 inches is a separate choice.
 
