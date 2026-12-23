@@ -1,4 +1,4 @@
-Native ARM64 CUPS driver for the USB iDPRT SP420, developed and maintained by Kollin Napier.
+Native ARM64 CUPS driver for the USB iDPRT SP420.
 
 This patch keeps malformed print controls from changing saved settings, explains the 1,000-page raster limit and checks pending jobs before installation or removal. Reinstalling refreshes the native queue’s PPD and resets queue options. Record any custom settings first.
 

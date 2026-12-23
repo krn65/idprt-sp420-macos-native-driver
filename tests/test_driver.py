@@ -419,7 +419,7 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_package_metadata_and_scripts_are_expected(self):
         info = ET.parse(self.expanded / "PackageInfo").getroot()
-        self.assertEqual(info.attrib["identifier"], "org.kollinnapier.idprt-sp420-macos-native-driver")
+        self.assertEqual(info.attrib["identifier"], "io.github.krn65.idprt-sp420-macos-native-driver")
         self.assertEqual(info.attrib["version"], self.version)
         # pkgbuild omits the attribute for its default root destination.
         self.assertEqual(info.attrib.get("install-location", "/"), "/")
@@ -531,6 +531,37 @@ lpadmin() { printf '%s\\n' "$@"; return "${ADMIN_STATUS:-0}"; }
                 result = self.queue_check("uninstall.sh", **responses)
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
                 self.assertEqual(result.stdout, b"-x\niDPRT_SP420_Native\n" if remove else b"")
+
+    def test_uninstall_forgets_only_this_drivers_receipts(self):
+        source = (ROOT / "scripts/uninstall.sh").read_text(encoding="utf-8")
+        snippet = source[source.index("# Match by suffix"):]
+        snippet = snippet.replace("/usr/sbin/pkgutil", "pkgutil")
+        self.assertNotRegex(snippet.replace("/usr/bin/grep", "").replace("/dev/null", ""),
+                            r"/(?:usr|bin|sbin)/")
+        # The script discards pkgutil output, so record removals on descriptor 3.
+        mocks = """
+set -eu
+exec 3>&1
+pkgutil() {
+    case "$1" in
+        --pkgs) printf '%s\\n' "$RECEIPTS" ;;
+        --forget) printf '%s\\n' "$2" >&3; return "${FORGET_STATUS:-0}" ;;
+        *) exit 2 ;;
+    esac
+}
+"""
+        name = "idprt-sp420-macos-native-driver"
+        ours = ["io.github.krn65." + name, "org.example." + name]
+        others = ["com.idprt.tspl.printer.mac.driver.Install", ours[0] + "-extra", name]
+        for receipts, status, expected in [(others + ours, "0", ours), (ours, "1", ours),
+                                           (others, "0", [])]:
+            with self.subTest(receipts=receipts, status=status):
+                result = command(["/bin/sh", "-c", mocks + snippet],
+                                 env={"PATH": "/nonexistent", "LC_ALL": "C",
+                                      "RECEIPTS": "\n".join(receipts), "FORGET_STATUS": status})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.decode().splitlines(),
+                                 [*expected, "org.local.sp420.native"])
 
     def test_install_queue_selection(self):
         usb = "usb://iDPRT/SP420"

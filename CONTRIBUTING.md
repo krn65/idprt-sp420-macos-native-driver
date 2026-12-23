@@ -1,6 +1,6 @@
 # Contributing
 
-Kollin Napier maintains this project. Small, reproducible reports and focused pull requests are welcome.
+Small, reproducible reports and focused pull requests are welcome.
 
 ## Report a printing problem
 

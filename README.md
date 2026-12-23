@@ -2,7 +2,7 @@
 
 A native Apple silicon CUPS driver for the **iDPRT SP420 USB label printer**. Print from the normal macOS print dialog without Rosetta.
 
-Developed and maintained by **Kollin Napier**, with rendering code and a PPD template adapted from [hubooy/deli-tspl-cups](https://github.com/hubooy/deli-tspl-cups). See [NOTICE.md](NOTICE.md) and the [MIT license](LICENSE).
+Rendering code and the PPD template are adapted from [hubooy/deli-tspl-cups](https://github.com/hubooy/deli-tspl-cups). See [NOTICE.md](NOTICE.md) and the [MIT license](LICENSE).
 
 ## Tested compatibility
 

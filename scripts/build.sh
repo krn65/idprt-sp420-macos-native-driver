@@ -28,6 +28,6 @@ fi
   "-DDRIVER_VERSION=\"$version\"" "$@" \
   -o "$output" src/rastertosp420.c -lcups
 /usr/bin/codesign --force --sign - --timestamp=none \
-  --identifier org.kollinnapier.idprt-sp420-native-filter "$output"
+  --identifier io.github.krn65.idprt-sp420-native-filter "$output"
 /usr/bin/codesign --verify "$output"
 /usr/bin/file "$output"

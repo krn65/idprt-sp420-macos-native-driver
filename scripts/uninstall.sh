@@ -40,5 +40,9 @@ esac
   /Library/Printers/SP420Native/LICENSE \
   /Library/Printers/SP420Native/uninstall.sh
 /bin/rmdir /Library/Printers/SP420Native 2>/dev/null || true
-/usr/sbin/pkgutil --forget org.kollinnapier.idprt-sp420-macos-native-driver >/dev/null 2>&1 || true
+# Match by suffix because 0.3.0 used a different identifier prefix.
+/usr/sbin/pkgutil --pkgs 2>/dev/null | /usr/bin/grep -E '^[a-z0-9.]+\.idprt-sp420-macos-native-driver$' | \
+  while read -r receipt; do
+    /usr/sbin/pkgutil --forget "$receipt" >/dev/null 2>&1 || true
+  done || true
 /usr/sbin/pkgutil --forget org.local.sp420.native >/dev/null 2>&1 || true

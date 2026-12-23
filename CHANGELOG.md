@@ -5,6 +5,7 @@
 - Preserve printer settings on malformed darkness, speed, tracking and gap-height input. Report the existing 1,000-raster-page limit explicitly.
 - Derive the packaged PPD nickname from VERSION. Verify and export the same installer with synthetic labels for both stock sizes.
 - Stop on unavailable job status or conflicting queue devices. Check queue selection and removal decisions offline.
+- Change the package identifier prefix to `io.github.krn65`. Upgrades replace the same files and queue; uninstalling clears receipts from both identifiers.
 
 ## 0.3.0 — 2026-11-01
 

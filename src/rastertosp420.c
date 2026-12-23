@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT
  * Derived from https://github.com/hubooy/deli-tspl-cups (2026 hubooy).
- * SP420 adaptation developed and maintained by Kollin Napier.
  * Vendor-observed framing, explicit preserved-printer defaults,
  * bounded raster validation, complete-job staging and checked output.
  * Protocol facts were independently observed; no vendor binary is distributed.

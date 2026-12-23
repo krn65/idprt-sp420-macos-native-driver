@@ -25,7 +25,7 @@ payload="$package_work/root/Library/Printers/SP420Native"
 /usr/bin/xattr -cr "$package_work"
 /usr/bin/pkgbuild --root "$package_work/root" --ownership recommended \
   --scripts "$package_work/scripts" \
-  --identifier org.kollinnapier.idprt-sp420-macos-native-driver \
+  --identifier io.github.krn65.idprt-sp420-macos-native-driver \
   --version "$version" "dist/idprt-sp420-macos-native-driver-$version.pkg"
 python3 ./scripts/clean-package.py "dist/idprt-sp420-macos-native-driver-$version.pkg"
 (cd dist && /usr/bin/shasum -a 256 "idprt-sp420-macos-native-driver-$version.pkg" > SHA256SUMS.txt)
