@@ -35,15 +35,7 @@ The installer creates **iDPRT SP420 (Native)**. It preserves existing printers a
 
 If macOS blocks the installer because its developer cannot be verified, review the download and use **System Settings → Privacy & Security → Open Anyway** for that package, following [Apple's instructions](https://support.apple.com/en-us/102445). A managed Mac may prohibit this exception.
 
-Optional, for users who already have GitHub CLI: verify the package's GitHub build provenance with the release workflow and tag constrained explicitly. Replace the example version with the downloaded release version.
-
-```sh
-version=0.3.1
-gh attestation verify "idprt-sp420-macos-native-driver-${version}.pkg" \
-  --repo krn65/idprt-sp420-macos-native-driver \
-  --signer-workflow krn65/idprt-sp420-macos-native-driver/.github/workflows/release.yml \
-  --source-ref "refs/tags/v${version}" --deny-self-hosted-runners
-```
+**Build provenance:** the 0.3.1 installer was built and tested by GitHub Actions from the tagged commit, but it has no GitHub build-provenance attestation, so `gh attestation verify` will not succeed for it. The [verification record](docs/verification.md) explains why.
 
 ### Paper size
 

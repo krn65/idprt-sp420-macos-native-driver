@@ -78,8 +78,26 @@ print from this build is recorded:
 726971f0f1c484bb909bcd07c8ec8d846f458fc1cc8cd9e45b165577c8c13c74
 ```
 
-The GitHub release is a separate build. Check its checksum and attestation before
-publication.
+### GitHub-built release package · December 26, 2026
+
+The release workflow was cancelled three times because no hosted Mac runner was
+available. The 0.3.1 package therefore comes from the
+[CI run](https://github.com/krn65/idprt-sp420-macos-native-driver/actions/runs/51367200971)
+for commit `46d3688`, the commit tagged `v0.3.1`. It has no build-provenance
+attestation. `make verify` and static analysis passed in that macOS 26 job. The
+macOS 15 job never started.
+
+```text
+38bcca0e7b59170822ffda88543f525d2afc3e639a57899dba87e2b3e8efb2fa
+```
+
+- The download matched the digest GitHub recorded for the CI artifact. The
+  license, PPD, uninstaller and installer scripts matched the tag or the
+  December 23 local build.
+- The compiled filter differs because the compiler and SDK differ. Both filters
+  gave identical exit codes and printer bytes for 568 synthetic jobs, including
+  both stock sizes and collation modes.
+- This package has not been installed or printed from.
 
 ## Physical acceptance
 
